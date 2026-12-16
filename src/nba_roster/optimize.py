@@ -78,3 +78,29 @@ def solve_roster(players, contracts, budget, size=15, future_budgets=None, locks
     return {'ok':True,'roster':selected,'objective':float(-res.fun),'status':str(res.message),
             'gap':getattr(res,'mip_gap',None),'rotation_impact':float((selected.rotation_minutes*selected.projected_impact*selected.availability).sum()/48)}
 
+
+def rotation_schedule(roster):
+    """Descompone los minutos por posición en quintetos simultáneos factibles."""
+    from scipy.optimize import linear_sum_assignment
+    p=roster.reset_index(drop=True); remaining=p[[f'min_{s}' for s in POSITIONS]].to_numpy(int).copy()
+    lineups=[]
+    first=[int(np.flatnonzero(p.starter_position.eq(pos))[0]) for pos in POSITIONS]
+    for minute in range(48):
+        if minute==0: selected=first
+        else:
+            # Un jugador con tantos minutos pendientes como minutos de partido debe jugar ahora.
+            mandatory=remaining.sum(axis=1)==48-minute
+            weights=remaining.astype(float)+mandatory[:,None]*10000
+            weights[remaining==0]=-1e9
+            ii,jj=linear_sum_assignment(weights,maximize=True)
+            selected=[int(ii[np.where(jj==j)[0][0]]) for j in range(5)]
+        if len(set(selected))!=5 or any(remaining[i,j]<=0 for j,i in enumerate(selected)):
+            raise RuntimeError('Unable to decompose rotation.')
+        for j,i in enumerate(selected):remaining[i,j]-=1
+        lineups.append(tuple(p.name.iloc[i] for i in selected))
+    if remaining.any():raise RuntimeError('Rotation decomposition is incomplete.')
+    out=[]
+    for minute, lineup in enumerate(lineups):
+        if out and out[-1]['lineup']==lineup:out[-1]['end']=minute+1
+        else:out.append({'start':minute,'end':minute+1,'lineup':lineup})
+    return pd.DataFrame([{'Start minute':r['start'],'End minute':r['end'],**dict(zip(POSITIONS,r['lineup']))} for r in out])
