@@ -39,3 +39,18 @@ def money(v):
     return float(str(v).replace('$','').replace(',','').strip())/1e6
 
 
+def season_column(col):
+    m=re.fullmatch(r'(20\d\d)[-–](\d\d|20\d\d)',str(col).strip())
+    return int(m.group(1))+1 if m else None
+
+
+def enrich_advanced(p, frame):
+    a=frame.copy();a['key']=a.Player.map(normal_name)
+    # Preferir la fila de toda la temporada para jugadores traspasados.
+    if 'MP' in a:a['_mp']=pd.to_numeric(a.MP,errors='coerce');a=a.sort_values('_mp',ascending=False)
+    a=a.drop_duplicates('key').set_index('key')
+    keys=p.name.map(normal_name)
+    for src,dst in [('BPM','bpm'),('VORP','vorp'),('WS','ws'),('Age','age')]:
+        if src in a:p[dst]=pd.to_numeric(keys.map(a[src]),errors='coerce').combine_first(p[dst])
+    return p
+
