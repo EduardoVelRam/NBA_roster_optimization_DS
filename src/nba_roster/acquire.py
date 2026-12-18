@@ -54,3 +54,19 @@ def enrich_advanced(p, frame):
         if src in a:p[dst]=pd.to_numeric(keys.map(a[src]),errors='coerce').combine_first(p[dst])
     return p
 
+
+def contract_rows(p, frame, year):
+    # Los blancos no son cero: no se conoce la obligación futura ni su garantía.
+    if 'Player' not in frame:raise ValueError('Contract table requires Player column')
+    idmap=p.assign(key=p.name.map(normal_name)).drop_duplicates('key',keep=False).set_index('key').player_id
+    records=[]
+    for _,r in frame.iterrows():
+        pid=idmap.get(normal_name(r.Player))
+        if pid is None:continue
+        for col in frame.columns:
+            y=season_column(col)
+            if not y or y<year:continue
+            try:v=money(r[col])
+            except (ValueError,TypeError):continue
+            if pd.notna(v) and v>=0:records.append(dict(player_id=pid,year=y,salary_m=v,guarantee_m=np.nan,kind='reported_unverified',source='Basketball Reference contracts'))
+    return pd.DataFrame(records,columns=['player_id','year','salary_m','guarantee_m','kind','source']).drop_duplicates(['player_id','year'],keep=False)
