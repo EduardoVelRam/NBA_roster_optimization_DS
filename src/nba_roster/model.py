@@ -29,3 +29,15 @@ def value_players(players, cap):
         p['market_salary_m']=np.maximum(0,coef[0]+coef[1]*p.projected_impact)
     p['salary_surplus_m']=p.market_salary_m-p.salary_m
     return p
+
+
+def team_summary(p,payroll,teams):
+    q=p.groupby('team').agg(roster_salary_m=('salary_m','sum'),expected_impact=('expected_impact','sum'),
+                            roster_size=('player_id','size'), unavailable=('availability',lambda s:int((s==0).sum())))
+    sal=payroll.groupby('team').salary_m.sum(min_count=1).rename('reported_payroll_m')
+    out=q.join(sal).reset_index().merge(teams,on='team',how='left')
+    out['win_pct']=out.wins/(out.wins+out.losses).replace(0,np.nan)
+    out['impact_per_m']=out.expected_impact/out.reported_payroll_m.where(out.reported_payroll_m>0)
+    top=p.sort_values('salary_m',ascending=False).groupby('team').head(3).groupby('team').salary_m.sum()
+    out['top3_share_pct']=100*out.team.map(top)/out.roster_salary_m.where(out.roster_salary_m>0)
+    return out
